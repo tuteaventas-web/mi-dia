@@ -4,7 +4,7 @@ import {inPlanningView,reorderBefore,archiveCompleted,viewProgress} from './task
 import {AREAS,STATES,PRIORITIES,today,week,uid,task,complete,restore,move,duplicate,validate} from './model.js?v=20261027.15';
 import {scene,runner} from './art.js?v=20261027.15';
 import {ACCOUNTS_KEY,SESSION_KEY,accountDataKey,ensureRegistry,hashPin,makeAccount,normalizeName,verifyAccount} from './accounts.js?v=20261103.3';
-import {CLOUD_TOKEN,cloudAccounts,cloudLogin,cloudData,cloudSave,cloudMigrate,cloudUpsert,cloudDelete} from './cloud.js?v=20261028.20';
+import {CLOUD_TOKEN,cloudAccounts,cloudLogin,cloudData,cloudSave,cloudMigrate,cloudUpsert,cloudDelete} from './cloud.js?v=20261217.1';
 import {ensurePurchases,renderPurchases} from './purchases.js?v=20261114.4';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const projectsInline=document.createElement('button');projectsInline.id='projects-inline';projectsInline.className='projects-inline';projectsInline.textContent='▦ Proyectos';projectsInline.hidden=true;projectsInline.onclick=()=>projectDialog();$('#new-task').before(projectsInline);
@@ -14,9 +14,27 @@ function mergeAccountLists(publicAccounts=[]){const merged=publicAccounts.map(ac
 let cachedCloudAccounts=[];try{const cached=JSON.parse(localStorage.getItem(CLOUD_ACCOUNTS_CACHE)||'null');if(Array.isArray(cached?.accounts))cachedCloudAccounts=cached.accounts;}catch{}
 let registry=mergeAccountLists(cachedCloudAccounts);
 function renderLoginAccounts(select){const selected=select.value;select.innerHTML='<option value="">Selecciona un usuario</option>'+[...registry.accounts].sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name)).map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('');if(registry.accounts.some(a=>a.id===selected))select.value=selected;}
-const cloudRegistryPromise=cloudAccounts().then(remote=>{cloudRegistry=remote;registry=mergeAccountLists(remote.accounts);cloudOnline=true;localStorage.setItem(CLOUD_ACCOUNTS_CACHE,JSON.stringify(remote));const select=$('#login-user');if(select&&!$('#login-screen').hidden)renderLoginAccounts(select);return remote;}).catch(()=>null);
+const syncHint=$('#login-form small'),retry=document.createElement('button');
+retry.type='button';retry.textContent='Reintentar sincronización';retry.hidden=true;
+syncHint.after(retry);
+function refreshAccounts(){
+  retry.hidden=true;
+  syncHint.textContent='Consultando cuentas…';
+  return cloudAccounts().then(remote=>{
+    if(!Array.isArray(remote.accounts))throw Error('Respuesta inválida');
+    syncHint.textContent='Cuentas sincronizadas.';cloudRegistry=remote;registry=mergeAccountLists(remote.accounts);cloudOnline=true;localStorage.setItem(CLOUD_ACCOUNTS_CACHE,JSON.stringify(remote));const select=$('#login-user');if(select&&!$('#login-screen').hidden)renderLoginAccounts(select);return remote;}).catch(()=>{
+    cloudOnline=false;
+    syncHint.textContent='Sin conexión al servicio. Solo puedes acceder con un PIN guardado en este navegador. Tus cambios quedarán en este dispositivo.';
+    retry.hidden=false;
+    return null;
+  });
+}
+let cloudRegistryPromise=refreshAccounts();
+retry.onclick=()=>{cloudRegistryPromise=refreshAccounts()};
+window.addEventListener('online',()=>{if(!retry.hidden&&!$('#login-screen').hidden)retry.click()});
 async function requireLogin(){
   const session=sessionStorage.getItem(SESSION_KEY),saved=registry.accounts.find(a=>a.id===session);
+  if(saved)await cloudRegistryPromise;
   if(saved&&(cloudToken||/^[a-f0-9]{64}$/.test(saved.pinHash||''))){document.body.classList.remove('auth-pending');$('#login-screen').hidden=true;return saved;}
   const screen=$('#login-screen'),form=$('#login-form'),select=$('#login-user'),fields=[...document.querySelectorAll('.pin-fields input')],error=$('#login-error');
   renderLoginAccounts(select);
@@ -27,7 +45,23 @@ async function requireLogin(){
     field.onpaste=e=>{const digits=e.clipboardData.getData('text').replace(/\D/g,'').slice(0,4);if(!digits)return;e.preventDefault();fields.forEach((x,i)=>x.value=digits[i]||'');fields[Math.min(digits.length,4)-1]?.focus();};
   });
   select.onchange=()=>{fields.forEach(x=>x.value='');error.textContent='';fields[0].focus();};
-  return await new Promise(resolve=>{form.onsubmit=async e=>{e.preventDefault();const pin=fields.map(x=>x.value).join('');let account=null;try{if(cloudOnline){const login=await cloudLogin(select.value,await hashPin(pin));account=login.account;cloudToken=login.token;sessionStorage.setItem(CLOUD_TOKEN,cloudToken);}else account=await verifyAccount(registry,select.value,pin);}catch{}if(!account){error.textContent='Usuario o PIN incorrecto.';fields.forEach(x=>x.value='');fields[0].focus();return;}sessionStorage.setItem(SESSION_KEY,account.id);screen.hidden=true;document.body.classList.remove('auth-pending');resolve(account);};});
+  return await new Promise(resolve=>{form.onsubmit=async e=>{e.preventDefault();const pin=fields.map(x=>x.value).join('');const id=select.value,submit=form.querySelector('.login-submit');
+if(submit.disabled)return;
+submit.disabled=select.disabled=true;
+let account=null,reason='';
+try{
+  await cloudRegistryPromise;
+  if(cloudOnline){const login=await cloudLogin(id,await hashPin(pin));
+    if(!login.account||!login.token)throw Error('Respuesta inválida');
+    account=login.account;cloudToken=login.token;sessionStorage.setItem(CLOUD_TOKEN,cloudToken);}else account=await verifyAccount(registry,id,pin);
+}catch(err){
+  account=null;
+  if(err.status!==401&&err.status!==403){
+    reason='No se pudo verificar el acceso con el servicio. Reintenta la sincronización.';
+    retry.hidden=false;
+  }
+}finally{submit.disabled=select.disabled=false}
+if(!account){error.textContent=reason||(cloudOnline?'Usuario o PIN incorrecto.':'No se pudo validar el PIN en este navegador. Reintenta la sincronización antes de cambiarlo.');fields.forEach(x=>x.value='');fields[0].focus();return;}sessionStorage.setItem(SESSION_KEY,account.id);screen.hidden=true;document.body.classList.remove('auth-pending');resolve(account);};});
 }
 let currentAccount=await requireLogin();
 const KEY=accountDataKey(currentAccount.id);let data={version:1,tasks:[],projects:[]},storageError='',unreadableRaw=null,view='today',selectedWeek=week(),weekFilter='',selectedArea='',expanded=new Set(),collapsedProjects=new Set(),query='',filters={priority:'',area:'',state:'',project:'',from:'',to:''},day=today();
@@ -135,7 +169,10 @@ function accountDialog(){
 }
 function editAccount(account=null){
   show(account?'Editar cuenta':'Agregar cuenta',`<form id="account-form"><div class="form-grid"><label class="full">Nombre<input name="name" required maxlength="80" value="${esc(account?.name||'')}" autofocus></label><label class="full">${account?'Nuevo PIN (déjalo vacío para conservarlo)':'PIN de 4 dígitos'}<input type="password" name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${account?'':'required'} autocomplete="new-password"></label></div><div class="modal-actions"><button type="button" data-close>Cancelar</button><button class="primary">${account?'Guardar cambios':'Crear cuenta'}</button></div></form>`);
-  $('#account-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),name=normalizeName(f.get('name')),pin=String(f.get('pin'));if(!name)return;if(pin&&!/^\d{4}$/.test(pin)){toast('El PIN debe tener exactamente 4 dígitos.');return;}let changed;if(account){account.name=name;if(pin)account.pinHash=await hashPin(pin);account.updated=new Date().toISOString();changed=account;}else{let base=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'usuario',id=base,n=2;while(registry.accounts.some(a=>a.id===id))id=`${base}-${n++}`;const created=await makeAccount({id,name,pin});created.order=Math.max(-1,...registry.accounts.map(a=>a.order))+1;registry.accounts.push(created);localStorage.setItem(accountDataKey(id),JSON.stringify({version:1,tasks:[],projects:[]}));changed=created;}if(cloudOnline)try{await cloudUpsert(cloudToken,changed);}catch(e){toast(e.message);return;}saveRegistry();accountDialog();toast(account?'Cuenta actualizada.':'Cuenta creada.');};
+  $('#account-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),name=normalizeName(f.get('name')),pin=String(f.get('pin'));if(!name)return;if(pin&&!/^\d{4}$/.test(pin)){toast('El PIN debe tener exactamente 4 dígitos.');return;}await cloudRegistryPromise;
+if(cloudOnline&&!cloudToken){toast('Vuelve a iniciar sesión para sincronizar la cuenta.');return;}
+if(!cloudOnline&&!confirm('Sin conexión al servicio. Este cambio solo se guardará en este navegador y no permitirá acceder desde otro dispositivo. ¿Guardar localmente?'))return;
+let changed;if(account){account.name=name;if(pin)account.pinHash=await hashPin(pin);account.updated=new Date().toISOString();changed=account;}else{let base=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'usuario',id=base,n=2;while(registry.accounts.some(a=>a.id===id))id=`${base}-${n++}`;const created=await makeAccount({id,name,pin});created.order=Math.max(-1,...registry.accounts.map(a=>a.order))+1;registry.accounts.push(created);localStorage.setItem(accountDataKey(id),JSON.stringify({version:1,tasks:[],projects:[]}));changed=created;}if(cloudOnline)try{await cloudUpsert(cloudToken,changed);}catch(e){toast(e.message);return;}saveRegistry();accountDialog();toast(cloudOnline?(account?'Cuenta actualizada.':'Cuenta creada.'):'Cambio guardado solo en este navegador.');};
 }
 $('#projects').onclick=()=>projectDialog();function projectDialog(){show('Tus proyectos',`<p class="help">Arrastra los proyectos desde el asa para cambiar el orden de sus bloques semanales.</p><div id="project-list">${data.projects.map(p=>{const tasks=data.tasks.filter(t=>t.project===p.id),done=tasks.filter(t=>t.state==='Completada').length;return `<div class="project-row" draggable="true" data-project="${p.id}"><span class="project-grip" aria-hidden="true">⠿</span><strong>${esc(p.name)}</strong> <small>${esc(p.state)}</small><div class="help">${esc(p.description)}</div><div>${done} de ${tasks.length} tareas · ${tasks.length?Math.round(done/tasks.length*100):0} %</div><div class="meter"><span style="width:${tasks.length?done/tasks.length*100:0}%"></span></div><div class="detail-actions"><button data-project-edit="${p.id}">Editar proyecto</button><button data-project-view="${p.id}">Consultar tareas</button></div></div>`;}).join('')||'<p class="help">Agrupa tus tareas alrededor de un objetivo común.</p>'}</div><form id="project-form"><div class="form-grid" style="margin-top:20px"><label class="full">Nuevo proyecto<input name="name" required placeholder="Nombre del proyecto"></label><label class="full">Descripción<textarea name="description"></textarea></label></div><div class="modal-actions"><button class="primary">Crear proyecto</button></div></form>`);const projectList=$('#project-list');let draggedProject='';projectList.ondragstart=e=>{const row=e.target.closest('[data-project]');if(!row)return;draggedProject=row.dataset.project;row.classList.add('project-dragging');};projectList.ondragover=e=>{if(!draggedProject)return;e.preventDefault();const row=e.target.closest('[data-project]');if(!row||row.dataset.project===draggedProject)return;const dragged=projectList.querySelector(`[data-project="${draggedProject}"]`),rect=row.getBoundingClientRect();projectList.insertBefore(dragged,e.clientY<rect.top+rect.height/2?row:row.nextSibling);};projectList.ondragend=()=>{if(!draggedProject)return;const ordered=[...projectList.querySelectorAll('[data-project]')].map(row=>data.projects.find(p=>p.id===row.dataset.project)).filter(Boolean);data.projects=ordered;projectList.querySelectorAll('.project-dragging').forEach(row=>row.classList.remove('project-dragging'));draggedProject='';commit();toast('Orden de proyectos actualizado.');};$('#project-form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),name=f.get('name').trim();if(!name)return;data.projects.push({id:uid(),name,description:f.get('description'),state:'Activo'});commit();projectDialog();};$('#modal-content').onclick=e=>{if(e.target.dataset.projectView){const id=e.target.dataset.projectView;close();show('Tareas del proyecto',`<p class="help">Incluye tareas activas y finalizadas.</p>${data.tasks.filter(t=>t.project===id).map(t=>`<div class="project-row">${esc(t.title)} <span class="badge ${t.priority}">${t.priority}</span><div class="help">${esc(t.state)} · ${t.scheduled||'Sin fecha diaria'}</div><button data-task-edit="${t.id}">Editar tarea</button></div>`).join('')||'<p>Sin tareas asignadas. Asigna un proyecto al crear o editar una tarea.</p>'}`);$('#modal-content').onclick=e=>{if(e.target.dataset.taskEdit)edit(data.tasks.find(t=>t.id===e.target.dataset.taskEdit));};}if(e.target.dataset.projectEdit){const p=data.projects.find(p=>p.id===e.target.dataset.projectEdit);show('Editar proyecto',`<form id="edit-project"><div class="form-grid"><label class="full">Nombre<input name="name" required value="${esc(p.name)}"></label><label class="full">Descripción<textarea name="description">${esc(p.description)}</textarea></label><label>Estado<select name="state">${options(['Activo','Completado'],p.state).replace('<option value="">Sin asignar</option>','')}</select></label></div><div class="modal-actions"><button class="primary">Guardar proyecto</button></div></form>`);$('#edit-project').onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));if(!f.name.trim())return;Object.assign(p,f,{name:f.name.trim()});commit();projectDialog();};}};}
 function characterReference(animate=true){show('El mismo personaje, cinco etapas',`<p class="help">El personaje conserva su aspecto y cambia el movimiento según tu avance real.</p><label class="help"><input id="reference-motion" type="checkbox" ${animate?'checked':''}> Reproducir movimiento</label><div class="reference-grid">${[0,1,2,3,4].map(s=>`<div><svg viewBox="-4 0 38 48" aria-label="${['Quieta','Camina lento','Corre rápido','Corre más rápido','Celebra'][s]}">${runner(s,0,0,1,animate)}</svg><strong>${s*25} %</strong><p>${['Quieta','Camina lento','Corre rápido','Corre más rápido','Celebra'][s]}</p></div>`).join('')}</div>`);$('#reference-motion').onchange=e=>characterReference(e.target.checked);}

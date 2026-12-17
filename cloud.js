@@ -1,8 +1,8 @@
 export const CLOUD_URL='https://mi-dia-sync.divinegecko33.chatgpt.site/api/cloud';
 export const CLOUD_TOKEN='mi-dia-cloud-token-v1';
-async function call(path='',options={}){const r=await fetch(CLOUD_URL+path,options);const body=await r.json().catch(()=>({}));if(!r.ok)throw Error(body.error||'No se pudo conectar con la sincronización.');return body;}
-export const cloudAccounts=()=>call('?action=accounts');
-export const cloudLogin=(id,pinHash)=>call('',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'login',id,pinHash})});
+async function call(path='',options={}){const r=await fetch(CLOUD_URL+path,options);const body=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(body.error||'No se pudo conectar con la sincronización.'),{status:r.status});return body;}
+export const cloudAccounts=()=>call('?action=accounts',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+export const cloudLogin=(id,pinHash)=>call('',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'login',id,pinHash}),signal:AbortSignal.timeout(15000)});
 const auth=token=>({'content-type':'application/json','authorization':`Bearer ${token}`});
 export const cloudData=token=>call('',{headers:auth(token)});
 export const cloudSave=(token,data)=>call('',{method:'PUT',headers:auth(token),body:JSON.stringify({data})});
