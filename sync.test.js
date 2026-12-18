@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {chooseSource} from './sync.js';
+const none={version:1,tasks:[],projects:[]},a={...none,tasks:[{id:'a'}]},b={...none,tasks:[{id:'b'}]};
+test('la nube vacía recibe las actividades del navegador',()=>assert.equal(chooseSource(a,{data:none,updated:null},null),'local'));
+test('un navegador nuevo toma las actividades de la nube',()=>assert.equal(chooseSource(none,{data:a,updated:'1'},null),'cloud'));
+test('dos copias distintas sin historial piden decidir',()=>assert.equal(chooseSource(a,{data:b,updated:'1'},null),'ask'));
+test('un navegador sincronizado sigue a la nube',()=>assert.equal(chooseSource(a,{data:b,updated:'2'},{status:'synced',updated:'1'}),'cloud'));
+test('los cambios pendientes se suben si la nube no cambió',()=>assert.equal(chooseSource(a,{data:b,updated:'1'},{status:'pending',updated:'1'}),'local'));
+test('los cambios pendientes piden decidir si la nube cambió',()=>assert.equal(chooseSource(a,{data:b,updated:'2'},{status:'pending',updated:'1'}),'ask'));
