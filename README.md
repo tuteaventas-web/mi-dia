@@ -3,7 +3,7 @@
 ## Acceso por cuentas
 
 - Al abrir la web se solicita usuario y PIN de 4 dígitos.
-- El PIN inicial del administrador se define como secreto `MI_DIA_ADMIN_PIN` en Supabase. No debe escribirse en el código ni en este archivo, porque el repositorio es público.
+- Cada persona crea su propia clave de 4 dígitos. La primera vez que el **Administrador** entra, la web le pide crear su clave; lo mismo ocurre con cada usuario nuevo. La clave pública antigua (la de fábrica) se rechaza.
 - El administrador crea, edita y elimina cuentas desde **Cuentas**. Aparecen en todos los dispositivos.
 - Cinco PIN incorrectos bloquean la cuenta 15 minutos; si se repite, la espera se duplica. Cambiar un PIN cierra las sesiones abiertas de esa cuenta.
 
@@ -12,7 +12,7 @@
 `supabase/` contiene el servidor: la función `mi-dia` y las migraciones del esquema `mi_dia` (cuentas, sesiones, actividades e historial). El esquema no se expone en la API pública de Supabase; solo entra la función, que valida sus propias sesiones por PIN. El historial guarda como máximo una versión por hora y la conserva 90 días.
 
 - La dirección pública del servicio está en `config.js`. No es una clave.
-- `MI_DIA_ADMIN_PIN` se usa solo la primera vez, para crear al administrador. Después el PIN se cambia desde **Cuentas**. El PIN inicial antiguo se rechaza porque es público.
+- El Administrador agrega cuentas solo con el nombre. Si alguien olvida su clave, el Administrador usa **Cuentas → Editar → Pedir nueva clave** y la persona crea otra al entrar. Cada uno puede cambiar la suya con el botón **Mi clave**. El secreto opcional `MI_DIA_ADMIN_PIN` en Supabase ya no es necesario.
 
 Recuperar actividades anteriores: al entrar como administrador en la computadora original, la app sube las cuentas y actividades que falten en la nube. Si el navegador y la nube difieren, pregunta cuál usar y conserva la otra copia en **Respaldos**.
 

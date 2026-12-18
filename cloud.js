@@ -4,6 +4,8 @@ async function call(path='',options={}){if(!CLOUD_URL)throw Error('El servicio d
 export const cloudAccounts=()=>call('?action=accounts',{cache:'no-store',signal:AbortSignal.timeout(12000)});
 export const cloudLogin=(id,pinHash)=>call('',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'login',id,pinHash}),signal:AbortSignal.timeout(15000)});
 const auth=token=>({'content-type':'application/json','authorization':`Bearer ${token}`});
+export const cloudSetPin=(id,pinHash)=>call('',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'setPin',id,pinHash}),signal:AbortSignal.timeout(15000)});
+export const cloudChangePin=(token,currentPinHash,pinHash)=>call('',{method:'POST',headers:{'content-type':'application/json','authorization':`Bearer ${token}`},body:JSON.stringify({action:'changePin',currentPinHash,pinHash})});
 export const cloudData=token=>call('',{headers:auth(token)});
 export const cloudSave=(token,data)=>call('',{method:'PUT',headers:auth(token),body:JSON.stringify({data})});
 export const cloudMigrate=(token,registry,datasets)=>call('',{method:'POST',headers:auth(token),body:JSON.stringify({action:'migrate',registry,datasets})});
