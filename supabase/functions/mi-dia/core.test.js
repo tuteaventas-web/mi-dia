@@ -19,7 +19,7 @@ function setup(adminPin='7351'){
 }
 const tasks=id=>({version:1,tasks:[{id}],projects:[]});
 
-test('sin PIN válido en AWS no se crea el administrador',async()=>{
+test('sin PIN válido en Supabase no se crea el administrador',async()=>{
   for(const pin of [undefined,'abc','1608']){const s=setup(pin===undefined?null:pin);assert.equal((await s.call('GET',{query:{action:'accounts'}})).status,503);assert.equal(s.store.acc.size,0);}
 });
 test('Evelyn creada por el administrador aparece y entra desde otro dispositivo',async()=>{

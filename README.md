@@ -3,24 +3,20 @@
 ## Acceso por cuentas
 
 - Al abrir la web se solicita usuario y PIN de 4 dígitos.
-- El PIN inicial del administrador se define como secreto `ADMIN_PIN` en AWS Amplify. No debe escribirse en el código ni en este archivo, porque el repositorio es público.
+- El PIN inicial del administrador se define como secreto `MI_DIA_ADMIN_PIN` en Supabase. No debe escribirse en el código ni en este archivo, porque el repositorio es público.
 - El administrador crea, edita y elimina cuentas desde **Cuentas**. Aparecen en todos los dispositivos.
 - Cinco PIN incorrectos bloquean la cuenta 15 minutos; si se repite, la espera se duplica. Cambiar un PIN cierra las sesiones abiertas de esa cuenta.
 
-## Servicio en AWS Amplify
+## Servicio en Supabase
 
-`amplify/` define el servidor (Amplify Gen 2): API Gateway y Lambda (`functions/api`), dos tablas DynamoDB (cuentas y sesiones) y un depósito S3 privado con un archivo de actividades por cuenta. S3 guarda 90 días de versiones anteriores. Las cuentas y actividades se conservan aunque se elimine la aplicación de Amplify.
+`supabase/` contiene el servidor: la función `mi-dia` y las migraciones del esquema `mi_dia` (cuentas, sesiones, actividades e historial). El esquema no se expone en la API pública de Supabase; solo entra la función, que valida sus propias sesiones por PIN. El historial guarda como máximo una versión por hora y la conserva 90 días.
 
-Primer despliegue:
+- La dirección pública del servicio está en `config.js`. No es una clave.
+- `MI_DIA_ADMIN_PIN` se usa solo la primera vez, para crear al administrador. Después el PIN se cambia desde **Cuentas**. El PIN inicial antiguo se rechaza porque es público.
 
-1. En la consola de AWS Amplify, crear una aplicación desde GitHub y elegir este repositorio y su rama. Amplify detecta `amplify.yml`.
-2. En **Hosting → Secrets**, crear `ADMIN_PIN` con 4 dígitos. El PIN inicial antiguo se rechaza porque es público.
-3. Desplegar. La web queda en `https://<rama>.<id>.amplifyapp.com`, ya conectada.
-4. Para que la dirección de GitHub Pages use el mismo servicio, copiar `custom.apiUrl` de `amplify_outputs.json` a `config.js`.
+Recuperar actividades anteriores: al entrar como administrador en la computadora original, la app sube las cuentas y actividades que falten en la nube. Si el navegador y la nube difieren, pregunta cuál usar y conserva la otra copia en **Respaldos**.
 
-Recuperar actividades anteriores: los datos del navegador pertenecen a la dirección donde se usó la app. Tras el paso 4, entrar por la dirección de GitHub Pages en la computadora original las sube a la nube. También se puede exportar un respaldo e importarlo en la nueva dirección. Si el navegador y la nube difieren, la app pregunta cuál usar y conserva la otra copia en **Respaldos**.
-
-Aplicación personal en español para organizar tareas, metas semanales, coordinaciones y proyectos. La web no usa bibliotecas; las dependencias de `package.json` son solo para el servidor de AWS.
+Aplicación personal en español para organizar tareas, metas semanales, coordinaciones y proyectos. La web no usa bibliotecas.
 
 ## Ejecutar
 
@@ -36,7 +32,7 @@ Abre http://127.0.0.1:4173 en el navegador. También puedes usar `iniciar.cmd` e
 
 - HTML, CSS y módulos JavaScript sin bibliotecas. `model.js` concentra las reglas; `app.js` gestiona interfaz y persistencia; `art.js` selecciona ocho fotogramas de una hoja de sprites transparente para las cinco etapas y los coloca sobre un paisaje ilustrado. Los recursos se encuentran en assets; sus prompts se documentan en assets/GENERACION.md.
 - Un registro por tarea, con identificador estable, relaciones opcionales de área/proyecto/semana y subtareas vinculadas. Las secciones son consultas superpuestas del mismo conjunto. Finalizar conserva la planificación y el estado anterior; restaurar conserva el checklist.
-- Guardado automático en `localStorage`. Pertenece al navegador, perfil, dispositivo, origen y cuenta utilizados. Con el servicio disponible, cada cambio también se sube a la cuenta en AWS.
+- Guardado automático en `localStorage`. Pertenece al navegador, perfil, dispositivo, origen y cuenta utilizados. Con el servicio disponible, cada cambio también se sube a la cuenta en Supabase.
 - Respaldos JSON con versión, validación y confirmación antes de reemplazar. Exporta periódicamente y antes de importar. Si falla el guardado, se muestra el error y se ofrece reintentar/exportar. Si los datos existentes son ilegibles, se bloquea su sobrescritura automática y se permite descargar el original.
 - Progreso diario = tareas principales finalizadas del conjunto diario / total de ese conjunto. El conjunto diario incluye pendientes programados para hoy o atrasados, tareas planificadas para hoy ya finalizadas y cualquier actividad finalizada hoy según America/Lima. Excluye historial de días anteriores, pendientes futuros y subtareas, y no depende de los filtros. Los identificadores evitan conteos duplicados. El porcentaje se calcula con precisión real; se redondea al mostrarlo sin anticipar el 100 %.
 - Fechas de planificación sin conversión de zona horaria; marcas de creación/finalización ISO. Hoy usa America/Lima; semana de lunes a domingo. Se comprueba el cambio de día cada 15 segundos y al volver a la pestaña.

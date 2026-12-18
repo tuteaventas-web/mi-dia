@@ -1,6 +1,7 @@
 import {createHash,randomBytes,scryptSync,timingSafeEqual} from 'node:crypto';
+import {Buffer} from 'node:buffer';
 
-// Reglas del servicio, sin dependencias de AWS para poder probarlas.
+// Reglas del servicio, sin dependencias de Supabase para poder probarlas.
 export const MAX_ATTEMPTS=5,MAX_BYTES=5*1024*1024;
 const LOCK_MINUTES=15,MAX_LOCK_MINUTES=24*60,SESSION_DAYS=30;
 const PUBLIC_PIN_HASH=sha('mi-jornada-local:1608');
@@ -19,7 +20,7 @@ const cleanName=v=>String(v??'').trim().replace(/\s+/g,' ').slice(0,80);
 export function createApi({store,adminPin,now=()=>new Date()}){
   async function seed(){
     if(await store.getAccount('admin'))return;
-    if(!/^\d{4}$/.test(adminPin||'')||pinHashOf(adminPin)===PUBLIC_PIN_HASH)throw new Fail(503,'Falta definir un PIN de administrador válido (ADMIN_PIN) en AWS Amplify.');
+    if(!/^\d{4}$/.test(adminPin||'')||pinHashOf(adminPin)===PUBLIC_PIN_HASH)throw new Fail(503,'Falta definir un PIN de administrador válido (MI_DIA_ADMIN_PIN) en Supabase.');
     const n=now().toISOString();
     await store.createAccount({id:'admin',name:'Administrador',role:'admin',pin:protect(pinHashOf(adminPin)),pinVersion:1,order:0,created:n,updated:n});
   }

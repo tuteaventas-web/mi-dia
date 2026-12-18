@@ -6,6 +6,3 @@ PROMPT_SISTEMA_ORGANIZACION.md
 Thumbs.db
 .cloud-backend/
 node_modules/
-.amplify/
-amplify_outputs*
-dist/

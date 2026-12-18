@@ -1,0 +1,3 @@
+[functions.mi-dia]
+# La función valida sus propias sesiones por PIN.
+verify_jwt = false

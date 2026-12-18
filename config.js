@@ -1,2 +1,2 @@
-// Dirección del servicio en AWS. Amplify la completa sola; para GitHub Pages se escribe aquí tras el primer despliegue.
+// Dirección pública del servicio en Supabase (no es una clave).
 export const CLOUD_URL='';
