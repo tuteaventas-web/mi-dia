@@ -1,4 +1,4 @@
-import {CLOUD_URL} from './config.js?v=20261218.1';
+import {CLOUD_URL} from './config.js?v=20261218.2';
 export const CLOUD_TOKEN='mi-dia-cloud-token-v1';
 async function call(path='',options={}){if(!CLOUD_URL)throw Error('El servicio de sincronización todavía no está configurado.');const r=await fetch(CLOUD_URL+path,options);const body=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(body.error||'No se pudo conectar con la sincronización.'),{status:r.status});return body;}
 export const cloudAccounts=()=>call('?action=accounts',{cache:'no-store',signal:AbortSignal.timeout(12000)});
